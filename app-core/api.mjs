@@ -150,7 +150,17 @@ async function limited(db, key, max = 20) {
     fail(429, "Too many requests. Please try again in a minute.");
   await db.run("DELETE FROM rate_limits WHERE reset_at < ?", [time - 60000]);
 }
-async function staff(request, db) {
+// Derive session lookup hashes from the currently configured credentials so
+// password/email rotation or disabling the account invalidates old sessions.
+const staffConfigured = (env) => typeof env.ADMIN_EMAIL === "string" &&
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.ADMIN_EMAIL) &&
+  typeof env.ADMIN_PASSWORD === "string" && env.ADMIN_PASSWORD.length >= 16 &&
+  env.ADMIN_PASSWORD.length <= 300;
+const sessionHash = (token, env) => digest(JSON.stringify([
+  "northstar-session-v2", token, env.ADMIN_EMAIL.toLowerCase(), env.ADMIN_PASSWORD
+]));
+async function staff(request, db, env) {
+  if (!staffConfigured(env)) return false;
   const cookie = request.headers
     .get("cookie")
     ?.match(/(?:^|; )northstar_session=([^;]+)/)?.[1];
@@ -159,7 +169,7 @@ async function staff(request, db) {
   if (!token) return false;
   const rows = await db.all(
     "SELECT token FROM sessions WHERE token=? AND expires>?",
-    [await digest(token), Date.now()],
+    [await sessionHash(token, env), Date.now()],
   );
   return rows.length > 0;
 }
@@ -285,13 +295,14 @@ export async function handleApi(request, env, db) {
       return finish(
         json({
           ...(await settings(db)),
-          aiMode: env.OPENAI_API_KEY ? "live" : "guided",
-          staffConfigured: Boolean(env.ADMIN_EMAIL && env.ADMIN_PASSWORD),
+          aiMode: "guided",
+          staffConfigured: staffConfigured(env),
         }),
       );
     if (path === "/api/auth/login" && method === "POST") {
       await limited(db, `login:${ip}`, 5);
-      if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD)
+      await limited(db, "login:owner-global", 30);
+      if (!staffConfigured(env))
         fail(503, "Staff access has not been configured by the owner.");
       const email = text(body.email, "Email", 200).toLowerCase(),
         password = text(body.password, "Password", 300);
@@ -305,7 +316,7 @@ export async function handleApi(request, env, db) {
       const token = id() + id();
       await db.run("DELETE FROM sessions WHERE expires < ?", [Date.now()]);
       await db.run("INSERT INTO sessions(token,expires) VALUES(?,?)", [
-        await digest(token),
+        await sessionHash(token, env),
         Date.now() + 8 * 3600000,
       ]);
       return finish(
@@ -315,16 +326,16 @@ export async function handleApi(request, env, db) {
       );
     }
     if (path === "/api/auth/session" && method === "GET")
-      return finish(json({ authenticated: await staff(request, db) }));
+      return finish(json({ authenticated: await staff(request, db, env) }));
     if (path === "/api/auth/logout" && method === "POST") {
       const token =
         request.headers.get("authorization")?.replace(/^Bearer /, "") ||
         request.headers
           .get("cookie")
           ?.match(/(?:^|; )northstar_session=([^;]+)/)?.[1];
-      if (token)
+      if (token && staffConfigured(env))
         await db.run("DELETE FROM sessions WHERE token=?", [
-          await digest(token),
+          await sessionHash(token, env),
         ]);
       return finish(
         json({ ok: true }, 200, {
@@ -333,7 +344,7 @@ export async function handleApi(request, env, db) {
         }),
       );
     }
-    if (path.startsWith("/api/admin/") && !(await staff(request, db)))
+    if (path.startsWith("/api/admin/") && !(await staff(request, db, env)))
       fail(401, "Please sign in to continue.");
     const similarMatch = path.match(/^\/api\/inventory\/([^/]+)\/similar$/);
     if (similarMatch && method === "GET") {
