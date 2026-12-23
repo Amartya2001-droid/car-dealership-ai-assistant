@@ -15,14 +15,10 @@ const timingSafeEqualStrings = (a, b) => {
   return crypto.timingSafeEqual(bufferA, bufferB);
 };
 
-// Opt-in, mirroring the Twilio webhook guard: with no ADMIN_API_KEY set,
-// local/demo deployments behave exactly as before. Once a key is set, it is
-// required via the x-admin-api-key header on every guarded
-// admin route.
+// Legacy admin routes always require a configured key, including local/demo mode.
 const createAdminAuthGuard = ({ apiKey = config.adminApiKey } = {}) => (req, res, next) => {
   if (!apiKey) {
-    if (config.nodeEnv === 'production') return res.status(503).json({ error: 'Admin access is not configured.' });
-    return next();
+    return res.status(503).json({ error: 'Admin access is not configured.' });
   }
 
   const candidate = req.headers['x-admin-api-key'];

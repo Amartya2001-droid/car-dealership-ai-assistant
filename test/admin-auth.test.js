@@ -21,7 +21,7 @@ test('getAdminAuthStatus reports unconfigured with no key and enforced with one'
   assert.equal(getAdminAuthStatus({ apiKey: 'secret' }), 'enforced');
 });
 
-test('admin auth guard passes every request through when unconfigured', () => {
+test('admin auth guard fails closed when unconfigured', () => {
   const guard = createAdminAuthGuard({ apiKey: '' });
   const res = makeRes();
   let nextCalled = false;
@@ -30,8 +30,8 @@ test('admin auth guard passes every request through when unconfigured', () => {
     nextCalled = true;
   });
 
-  assert.equal(nextCalled, true);
-  assert.equal(res.statusCode, 200);
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 503);
 });
 
 test('admin auth guard accepts a matching header key', () => {

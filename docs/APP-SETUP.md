@@ -6,7 +6,7 @@ This upgrade adds a shared API (`app-core/api.mjs`) used by the React shopper an
 
 Use Node 22.22 or newer. Run `npm ci`, then `corepack yarn --cwd frontend install --frozen-lockfile`, `npm run dashboard:build`, and `npm start`. Open http://localhost:3000. For live frontend edits, run the API server and `npm run dashboard:start` in separate terminals.
 
-Set `ADMIN_EMAIL` and a long randomly generated `ADMIN_PASSWORD` in `.env` for staff login. Set a separate `ADMIN_API_KEY` for the legacy API. Never put any secret in a `REACT_APP_*` variable. Sessions expire after eight hours. Changing the configured password does not revoke existing sessions; delete sessions in the database when rotating after a compromise.
+Set `ADMIN_EMAIL` and a long randomly generated `ADMIN_PASSWORD` in `.env` for staff login. Set a separate `ADMIN_API_KEY` for the legacy API. Never put any secret in a `REACT_APP_*` variable. Sessions expire after eight hours. Configure a valid staff email and a password of at least 16 characters. Credential changes invalidate prior sessions; clear stored sessions after a suspected compromise as an additional precaution.
 
 The current local `.env` contains a generated owner password. It is excluded from source control. Use it only for the preview and rotate before launch. `npm run seed:app` loads explicitly labeled sample inventory. It never removes existing vehicles.
 
@@ -26,7 +26,7 @@ An owner-only Sites preview requires the owner’s ChatGPT login. Android needs 
 
 ## AI and phone services
 
-Without `OPENAI_API_KEY`, the app labels its assistant as guided and returns deterministic inventory/hours/booking guidance. Set `OPENAI_API_KEY` as a hosted secret and optionally `OPENAI_MODEL` to enable live OpenAI replies. These keys never go to the browser. Provider failures use a labeled guided fallback.
+Without `OPENAI_API_KEY`, the app labels its assistant as guided and returns deterministic inventory/hours/booking guidance. Live unrestricted model responses are disabled in this security release even if a provider key is configured. Do not configure an AI provider key for this feature until structured intent-only inference is validated.
 
 Configure your Twilio number’s incoming-call webhook to `https://YOUR-PUBLIC-HOST/api/webhooks/twilio/voice` using POST. Set `TWILIO_AUTH_TOKEN` and `VOICE_WEBHOOK_URL` as server secrets (the latter must be the exact public webhook URL). The assistant discloses automated processing, transcribes one request, stores it in staff leads, and replies using inventory guidance or live AI. Retries with the same CallSid do not create duplicate leads. This path works on Node and Sites. No calls or SMS have been sent during development; real telephony still requires verification with your Twilio account. Automatic outbound SMS and calendar-provider sync remain legacy capabilities and are not part of the new staff workflow.
 
@@ -38,4 +38,4 @@ The generated Capacitor Android project targets API 36, minimum API 24. Use Java
 
 This is one dealership per deployment with one configured staff owner login. It is not yet a multi-tenant subscription SaaS, and has no billing/subscription or staff invitation system. You can operate a branded deployment for a dealership; choose and implement a pricing/licensing model before selling subscriptions.
 
-Before accepting real customer data: replace sample listings with verified inventory and licensed photos; set a real business name, address, support email and retention policy; review the privacy notice; connect any desired providers; configure backup/restore and monitoring; verify on physical Android devices. Public distribution and Google Play acceptance require owner-supplied account, policy, signing and store information.
+Staging must use a separate database, separate credentials, synthetic inventory and inquiries, and no live provider keys. Verify that a staff cookie and shopper tracking code from deployment A are rejected by deployment B; this separation is operational and relies on isolated databases, not multi-tenant application roles. Before accepting real customer data: replace sample listings with verified inventory and licensed photos; set a real business name, address, support email and retention policy; review the privacy notice; connect any desired providers; configure backup/restore and monitoring; verify on physical Android devices. Public distribution and Google Play acceptance require owner-supplied account, policy, signing and store information.

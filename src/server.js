@@ -71,7 +71,12 @@ const createApp = () => {
   app.use('/admin', adminAuthGuard);
   app.use('/simulate', adminAuthGuard);
   app.use(express.static(reactDashboardBuildDir));
-  app.use('/dashboard-assets', express.static(path.join(__dirname, '..', 'public')));
+  // Serve only landing assets; the retired dashboard must not be reachable
+  // directly or through the legacy static file mount.
+  for (const asset of ['dashboard.css', 'landing.css', 'landing.js']) {
+    app.get('/dashboard-assets/' + asset, (_req, res) =>
+      res.sendFile(path.join(__dirname, '..', 'public', asset)));
+  }
   app.use('/ops-dashboard', express.static(reactDashboardBuildDir));
 
   app.get('/health', (_req, res) => {
@@ -349,7 +354,7 @@ const createApp = () => {
   });
 
   app.get('/dashboard', (_req, res) => {
-    res.sendFile(path.join(__dirname, '..', 'public', 'dashboard.html'));
+    res.redirect(302, '/ops-dashboard');
   });
 
   app.get('/ops-dashboard', (_req, res) => {
